@@ -1,11 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   View,
   Text,
   TextInput,
   Pressable,
   StyleSheet,
-  Alert,
   ActivityIndicator,
   SafeAreaView,
   KeyboardAvoidingView,
@@ -13,7 +12,7 @@ import {
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { supabase } from '../lib/supabase';
-import { Colors } from '../constants/themes';
+import { Colors } from '../constants/theme';
 
 export function AuthScreen() {
   const navigation = useNavigation<any>();
@@ -23,37 +22,72 @@ export function AuthScreen() {
   const [name, setName] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  // Holds the delayed redirect timer so we can clear it if the screen unmounts
+  const redirectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (redirectTimer.current) {
+        clearTimeout(redirectTimer.current);
+      }
+    };
+  }, []);
+
+  // Goes back to the previous screen if one exists, otherwise sends the user to Explore
+  const redirectAfterAuth = () => {
+    if (navigation.canGoBack()) {
+      navigation.goBack();
+    } else {
+      navigation.navigate('main-tabs', { screen: 'explore' });
+    }
+  };
 
   const handleSubmit = async () => {
-    if (!email || !password) {
-      Alert.alert('Required', 'Please enter your email and password.');
+    setErrorMessage(null);
+    setSuccessMessage(null);
+
+    if (!email.trim() || !password) {
+      setErrorMessage('Please enter your email and password.');
       return;
     }
 
     setLoading(true);
     try {
       if (mode === 'signup') {
-        const { error } = await supabase.auth.signUp({
-          email,
+        const { data, error } = await supabase.auth.signUp({
+          email: email.trim(),
           password,
           options: {
-            data: { display_name: name || email.split('@')[0] },
+            data: { display_name: name.trim() || email.split('@')[0] },
           },
         });
         if (error) throw error;
-        Alert.alert('Welcome!', 'Account created. You can now book tables or host.', [
-          { text: 'Start Dining', onPress: () => navigation.goBack() },
-        ]);
+
+        if (data.session) {
+          // Session is active immediately (Confirm email is off)
+          redirectAfterAuth();
+        } else {
+          // Account created, but Supabase requires email confirmation before issuing a session
+          setSuccessMessage(
+            'Account created! Check your email to confirm your address. Taking you back to Explore…'
+          );
+          redirectTimer.current = setTimeout(() => {
+            redirectAfterAuth();
+          }, 2500);
+        }
       } else {
         const { error } = await supabase.auth.signInWithPassword({
-          email,
+          email: email.trim(),
           password,
         });
         if (error) throw error;
-        navigation.goBack();
+        redirectAfterAuth();
       }
     } catch (err: any) {
-      Alert.alert('Authentication Error', err.message);
+      setErrorMessage(err.message || 'Authentication failed. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -72,6 +106,21 @@ export function AuthScreen() {
           <Text style={styles.title}>
             {mode === 'signin' ? 'Welcome back.' : 'Pull up a chair.'}
           </Text>
+
+          {errorMessage && (
+            <View style={styles.errorBanner}>
+              <Text style={styles.errorBannerText}>{errorMessage}</Text>
+            </View>
+          )}
+
+          {successMessage && (
+            <View style={styles.successBanner}>
+              <Text style={styles.successBannerText}>{successMessage}</Text>
+              <Pressable onPress={redirectAfterAuth} style={styles.continueLink}>
+                <Text style={styles.continueLinkText}>Continue to Explore →</Text>
+              </Pressable>
+            </View>
+          )}
 
           {mode === 'signup' && (
             <View style={styles.fieldBlock}>
@@ -137,12 +186,19 @@ export function AuthScreen() {
 
           <Pressable
             style={styles.switchModeButton}
-            onPress={() => setMode(mode === 'signin' ? 'signup' : 'signin')}
+            onPress={() => {
+              if (redirectTimer.current) {
+                clearTimeout(redirectTimer.current);
+              }
+              setMode(mode === 'signin' ? 'signup' : 'signin');
+              setErrorMessage(null);
+              setSuccessMessage(null);
+            }}
           >
             <Text style={styles.switchModeText}>
               {mode === 'signin'
-                ? "NO ACCOUNT YET? JOIN →"
-                : "ALREADY HAVE AN ACCOUNT? SIGN IN →"}
+                ? 'NO ACCOUNT YET? JOIN →'
+                : 'ALREADY HAVE AN ACCOUNT? SIGN IN →'}
             </Text>
           </Pressable>
         </View>
@@ -159,11 +215,14 @@ const styles = StyleSheet.create({
   keyboardContainer: {
     flex: 1,
     justifyContent: 'center',
+    alignItems: 'center',
     padding: 20,
   },
   card: {
+    width: '100%',
+    maxWidth: 440,
     backgroundColor: Colors.card,
-    borderRadius: 8,
+    borderRadius: 10,
     borderWidth: 1,
     borderColor: Colors.border,
     padding: 24,
@@ -179,6 +238,40 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: Colors.foreground,
     marginVertical: 6,
+  },
+  errorBanner: {
+    marginTop: 12,
+    padding: 10,
+    borderRadius: 6,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+  errorBannerText: {
+    color: Colors.destructive,
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  successBanner: {
+    marginTop: 12,
+    padding: 10,
+    borderRadius: 6,
+    backgroundColor: Colors.successLight,
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+  },
+  successBannerText: {
+    color: Colors.success,
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  continueLink: {
+    marginTop: 8,
+  },
+  continueLinkText: {
+    color: Colors.primary,
+    fontSize: 13,
+    fontWeight: '700',
   },
   fieldBlock: {
     marginTop: 14,

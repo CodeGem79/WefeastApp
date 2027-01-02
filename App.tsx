@@ -7,8 +7,11 @@ import { ExploreScreen } from './src/screens/ExploreScreen';
 import { DinnerDetailScreen } from './src/screens/DinnerDetailScreen';
 import { HostDinnerScreen } from './src/screens/HostDinnerScreen';
 import { BookingsScreen } from './src/screens/BookingsScreen';
+import { AccountScreen } from './src/screens/AccountScreen';
+import { HostProfileScreen } from './src/screens/HostProfileScreen';
+
 import { AuthScreen } from './src/screens/AuthScreen';
-import { Colors } from './src/constants/themes';
+import { Colors } from './src/constants/theme';
 
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
@@ -44,6 +47,16 @@ function HomeTabs() {
         component={BookingsScreen}
         options={{ title: 'My Seats' }}
       />
+      <Tab.Screen
+        name="account"
+        component={AccountScreen}
+        options={{ title: 'Account' }}
+      />
+      <Tab.Screen
+        name="Meet your Host"
+        component={HostProfileScreen}
+        options={{ title: 'Meet Your Host' }}
+      />
     </Tab.Navigator>
   );
 }
@@ -76,6 +89,11 @@ export default function App() {
           component={AuthScreen}
           options={{ title: 'Sign In' }}
         />
+        <Stack.Screen
+  name="host-profile"
+  component={HostProfileScreen}
+  options={{ title: 'Host Profile' }}
+/>
       </Stack.Navigator>
     </NavigationContainer>
   );
